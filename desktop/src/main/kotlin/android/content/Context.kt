@@ -59,6 +59,10 @@ open class Context protected constructor() : coil3.PlatformContext() {
     open fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter): Intent? =
         DesktopIntents.registerReceiver(receiver, filter)
 
+    /** Desktop broadcasts never leave the process, so the export flag changes nothing. */
+    open fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter, flags: Int): Intent? =
+        registerReceiver(receiver, filter)
+
     open fun unregisterReceiver(receiver: BroadcastReceiver) = DesktopIntents.unregisterReceiver(receiver)
 
     /** Desktop grants every runtime permission (there is no permission model). */
@@ -93,6 +97,8 @@ open class Context protected constructor() : coil3.PlatformContext() {
 
     companion object {
         const val MODE_PRIVATE = 0
+        const val RECEIVER_EXPORTED = 0x2
+        const val RECEIVER_NOT_EXPORTED = 0x4
         const val PACKAGE_NAME = "com.stash.app"
 
         const val ACTIVITY_SERVICE = "activity"

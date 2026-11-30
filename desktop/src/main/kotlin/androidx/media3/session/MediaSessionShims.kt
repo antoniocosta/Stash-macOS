@@ -283,6 +283,21 @@ open class MediaSession internal constructor(
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
 
+    /** The controller whose command the session is handing to the player now, on the thread doing it (else null). */
+    val controllerForCurrentRequest: ControllerInfo? get() = currentRequest.get()
+
+    internal fun <T> handling(controller: ControllerInfo, block: () -> T): T {
+        val outer = currentRequest.get()
+        currentRequest.set(controller)
+        try {
+            return block()
+        } finally {
+            currentRequest.set(outer)
+        }
+    }
+
+    private val currentRequest = ThreadLocal<ControllerInfo?>()
+
     open fun release() {
         isReleased = true
         playerSwappedListeners.clear()
@@ -369,6 +384,9 @@ open class MediaSession internal constructor(
     }
 
     interface Callback {
+        /** A controller released itself (the desktop's controllers are all in-process). */
+        fun onDisconnected(session: MediaSession, controller: ControllerInfo) {}
+
         fun onConnect(
             session: MediaSession,
             controller: ControllerInfo,
@@ -678,6 +696,10 @@ class MediaController internal constructor(
             for (l in controllerListeners) l.onMediaMetadataChanged(mediaMetadata)
         }
 
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            for (l in controllerListeners) l.onTracksChanged(tracks)
+        }
+
         override fun onPlaylistMetadataChanged(mediaMetadata: MediaMetadata) {
             for (l in controllerListeners) l.onPlaylistMetadataChanged(mediaMetadata)
         }
@@ -942,7 +964,9 @@ class MediaController internal constructor(
     override fun stop() = delegate.stop()
 
     override fun release() {
+        val wasConnected = connectedFlag
         connectedFlag = false
+        if (wasConnected && !session.isReleased) session.sessionCallback.onDisconnected(session, controllerInfo)
         session.player.removeListener(forwardingListener)
         session.playerSwappedListeners.remove(swapHook)
         controllerListeners.clear()
@@ -952,6 +976,7 @@ class MediaController internal constructor(
     override fun getPlaylistMetadata(): MediaMetadata = delegate.playlistMetadata
     override fun setPlaylistMetadata(mediaMetadata: MediaMetadata) { delegate.playlistMetadata = mediaMetadata }
     override fun getCurrentTimeline(): Timeline = delegate.currentTimeline
+    override fun getCurrentTracks(): androidx.media3.common.Tracks = delegate.currentTracks
     override fun getCurrentPeriodIndex(): Int = delegate.currentPeriodIndex
     override fun getCurrentMediaItemIndex(): Int = delegate.currentMediaItemIndex
     override fun getNextMediaItemIndex(): Int = delegate.nextMediaItemIndex
@@ -976,10 +1001,10 @@ class MediaController internal constructor(
     override fun getContentBufferedPosition(): Long = delegate.contentBufferedPosition
     override fun getAudioAttributes(): AudioAttributes = delegate.audioAttributes
     override fun getAudioSessionId(): Int = delegate.audioSessionId
-    override fun setVolume(volume: Float) { delegate.volume = volume }
+    override fun setVolume(volume: Float) { session.handling(controllerInfo) { delegate.volume = volume } }
     override fun getVolume(): Float = delegate.volume
-    override fun mute() = delegate.mute()
-    override fun unmute() = delegate.unmute()
+    override fun mute() = session.handling(controllerInfo) { delegate.mute() }
+    override fun unmute() = session.handling(controllerInfo) { delegate.unmute() }
     override fun setAudioAttributes(audioAttributes: AudioAttributes, handleAudioFocus: Boolean) =
         delegate.setAudioAttributes(audioAttributes, handleAudioFocus)
 

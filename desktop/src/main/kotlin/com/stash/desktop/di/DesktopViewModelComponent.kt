@@ -11,6 +11,7 @@ import com.stash.feature.community.CommunityViewModel
 import com.stash.feature.community.PostComposerViewModel
 import com.stash.feature.home.HomeViewModel
 import com.stash.feature.home.PlaylistBrowseViewModel
+import com.stash.feature.home.shelves.HomeShelvesViewModel
 import com.stash.feature.library.AlbumDetailViewModel
 import com.stash.feature.library.ArtistDetailViewModel
 import com.stash.feature.library.LibraryViewModel
@@ -28,11 +29,14 @@ import com.stash.feature.listening.recap.RecapViewModel
 import com.stash.feature.listening.recap.lastfm.LastFmPastRecapsViewModel
 import com.stash.feature.listening.stats.ListeningStatsViewModel
 import com.stash.feature.listening.top.TopViewModel
+import com.stash.feature.nowplaying.NowPlayingTuningViewModel
 import com.stash.feature.nowplaying.NowPlayingViewModel
+import com.stash.feature.nowplaying.StreamingQualityViewModel
 import com.stash.feature.nowplaying.cast.CastViewModel
 import com.stash.feature.nowplaying.handoff.HandoffViewModel
 import com.stash.feature.nowplaying.listen.JoinSessionViewModel
 import com.stash.feature.nowplaying.listen.ListenTogetherViewModel
+import com.stash.feature.nowplaying.remote.RemoteViewModel
 import com.stash.feature.nowplaying.ui.SignalPathViewModel
 import com.stash.feature.record.RecordViewModel
 import com.stash.feature.record.card.YourRecordViewModel
@@ -42,9 +46,12 @@ import com.stash.feature.record.lastfm.RecordLastfmViewModel
 import com.stash.feature.record.mixes.RecordMixViewModel
 import com.stash.feature.record.mixes.RecordMixesShelfViewModel
 import com.stash.feature.record.mixes.RecordMixesTabViewModel
+import com.stash.feature.record.taste.DailyDiscoverRecordViewModel
 import com.stash.feature.record.taste.RecordInMixesViewModel
 import com.stash.feature.search.AlbumDiscoveryViewModel
 import com.stash.feature.search.ArtistProfileViewModel
+import com.stash.feature.search.MoodBrowseViewModel
+import com.stash.feature.search.MoodViewModel
 import com.stash.feature.search.SearchViewModel
 import com.stash.feature.settings.BlockedSongsViewModel
 import com.stash.feature.settings.FlacUpgradeViewModel
@@ -55,10 +62,17 @@ import com.stash.feature.settings.LosslessQuotaViewModel
 import com.stash.feature.settings.LyricsSettingsViewModel
 import com.stash.feature.settings.SettingsViewModel
 import com.stash.feature.settings.SoundCloudAccountViewModel
+import com.stash.feature.settings.SupportCardViewModel
 import com.stash.feature.settings.SupporterViewModel
+import com.stash.feature.settings.TidalWireDebugViewModel
+import com.stash.feature.settings.TuningSettingsViewModel
 import com.stash.feature.settings.WebLibraryExportViewModel
 import com.stash.feature.settings.WebLibraryImportViewModel
 import com.stash.feature.settings.YourRecordSettingsViewModel
+import com.stash.feature.settings.addons.AddFromLinkViewModel
+import com.stash.feature.settings.addons.AddonPageViewModel
+import com.stash.feature.settings.addons.AddonsHubViewModel
+import com.stash.feature.settings.addons.AddonsViewModel
 import com.stash.feature.settings.cloud.CloudSaveViewModel
 import com.stash.feature.settings.cloud.CloudStorageViewModel
 import com.stash.feature.settings.components.YouTubeProfileViewModel
@@ -66,10 +80,14 @@ import com.stash.feature.settings.diagnostics.DiagnosticsPreviewViewModel
 import com.stash.feature.settings.equalizer.EqualizerViewModel
 import com.stash.feature.settings.libraryhealth.LibraryHealthViewModel
 import com.stash.feature.settings.libraryhealth.LyricsFetchViewModel
+import com.stash.feature.settings.libraryhealth.PossibleDuplicatesViewModel
+import com.stash.feature.settings.spotify.SpotifyAccountsViewModel
+import com.stash.feature.settings.update.UpdateAskViewModel
 import com.stash.feature.settings.update.UpdateViewModel
 import com.stash.feature.settings.weblink.InboxViewModel
 import com.stash.feature.settings.weblink.MirrorViewModel
 import com.stash.feature.settings.weblink.WebLinkViewModel
+import com.stash.feature.settings.weblink.YourStashViewModel
 import com.stash.feature.sync.DownloadManagementViewModel
 import com.stash.feature.sync.FailedDownloadsViewModel
 import com.stash.feature.sync.FailedMatchesViewModel
@@ -300,6 +318,60 @@ abstract class DesktopViewModelModule {
 
     @Binds @IntoMap @ClassKey(CommunityPickerViewModel::class)
     internal abstract fun bindCommunityPickerViewModel(vm: CommunityPickerViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(AddFromLinkViewModel::class)
+    internal abstract fun bindAddFromLinkViewModel(vm: AddFromLinkViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(AddonPageViewModel::class)
+    internal abstract fun bindAddonPageViewModel(vm: AddonPageViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(AddonsHubViewModel::class)
+    internal abstract fun bindAddonsHubViewModel(vm: AddonsHubViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(AddonsViewModel::class)
+    internal abstract fun bindAddonsViewModel(vm: AddonsViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(DailyDiscoverRecordViewModel::class)
+    internal abstract fun bindDailyDiscoverRecordViewModel(vm: DailyDiscoverRecordViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(HomeShelvesViewModel::class)
+    internal abstract fun bindHomeShelvesViewModel(vm: HomeShelvesViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(MoodBrowseViewModel::class)
+    internal abstract fun bindMoodBrowseViewModel(vm: MoodBrowseViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(MoodViewModel::class)
+    internal abstract fun bindMoodViewModel(vm: MoodViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(NowPlayingTuningViewModel::class)
+    internal abstract fun bindNowPlayingTuningViewModel(vm: NowPlayingTuningViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(PossibleDuplicatesViewModel::class)
+    internal abstract fun bindPossibleDuplicatesViewModel(vm: PossibleDuplicatesViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(RemoteViewModel::class)
+    internal abstract fun bindRemoteViewModel(vm: RemoteViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(SpotifyAccountsViewModel::class)
+    internal abstract fun bindSpotifyAccountsViewModel(vm: SpotifyAccountsViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(StreamingQualityViewModel::class)
+    internal abstract fun bindStreamingQualityViewModel(vm: StreamingQualityViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(SupportCardViewModel::class)
+    internal abstract fun bindSupportCardViewModel(vm: SupportCardViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(TidalWireDebugViewModel::class)
+    internal abstract fun bindTidalWireDebugViewModel(vm: TidalWireDebugViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(TuningSettingsViewModel::class)
+    internal abstract fun bindTuningSettingsViewModel(vm: TuningSettingsViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(UpdateAskViewModel::class)
+    internal abstract fun bindUpdateAskViewModel(vm: UpdateAskViewModel): ViewModel
+
+    @Binds @IntoMap @ClassKey(YourStashViewModel::class)
+    internal abstract fun bindYourStashViewModel(vm: YourStashViewModel): ViewModel
 }
 
 @ViewModelScoped

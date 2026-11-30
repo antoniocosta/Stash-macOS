@@ -13,61 +13,171 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * Desktop port (Stash macOS): the media3 1.9.2 Tracks API surface that an audio-only desktop
- * player can honour. The desktop engine exposes no track information (Player.getCurrentTracks is
- * omitted from the shim), so the only instance is EMPTY: Tracks.Group (which needs TrackGroup /
- * Format), the public List<Group> constructor, getGroups and Bundle serialization are omitted;
- * isEmpty / containsType / isTypeSelected / isTypeSupported answer as media3's EMPTY does.
- * equals()/hashCode() match media3's for EMPTY.
+ * Desktop port (Stash macOS): media3 1.9.2 Tracks without Bundle serialization. The desktop
+ * player reports the stream it decodes as one selected, supported audio group (see
+ * DesktopExoPlayer), as ExoPlayer does once its extractor has read the stream.
  */
 package androidx.media3.common;
 
 import androidx.annotation.Nullable;
-import androidx.media3.common.util.UnstableApi;
+import com.google.common.collect.ImmutableList;
+import java.util.Arrays;
+import java.util.List;
 
 public final class Tracks {
 
-  public static final Tracks EMPTY = new Tracks();
+  public static final class Group {
+    public final int length;
+    private final TrackGroup mediaTrackGroup;
+    private final boolean adaptiveSupported;
+    private final @C.FormatSupport int[] trackSupport;
+    private final boolean[] trackSelected;
 
-  private Tracks() {}
+    public Group(
+        TrackGroup mediaTrackGroup,
+        boolean adaptiveSupported,
+        @C.FormatSupport int[] trackSupport,
+        boolean[] trackSelected) {
+      length = mediaTrackGroup.length;
+      if (length != trackSupport.length || length != trackSelected.length) {
+        throw new IllegalArgumentException("one support and selection flag per track");
+      }
+      this.mediaTrackGroup = mediaTrackGroup;
+      this.adaptiveSupported = adaptiveSupported && length > 1;
+      this.trackSupport = trackSupport.clone();
+      this.trackSelected = trackSelected.clone();
+    }
+
+    public TrackGroup getMediaTrackGroup() {
+      return mediaTrackGroup;
+    }
+
+    public Format getTrackFormat(int trackIndex) {
+      return mediaTrackGroup.getFormat(trackIndex);
+    }
+
+    public @C.FormatSupport int getTrackSupport(int trackIndex) {
+      return trackSupport[trackIndex];
+    }
+
+    public boolean isTrackSupported(int trackIndex) {
+      return isTrackSupported(trackIndex, false);
+    }
+
+    public boolean isTrackSupported(int trackIndex, boolean allowExceedsCapabilities) {
+      return trackSupport[trackIndex] == C.FORMAT_HANDLED
+          || (allowExceedsCapabilities && trackSupport[trackIndex] == C.FORMAT_EXCEEDS_CAPABILITIES);
+    }
+
+    public boolean isSelected() {
+      for (boolean selected : trackSelected) {
+        if (selected) return true;
+      }
+      return false;
+    }
+
+    public boolean isSupported() {
+      return isSupported(false);
+    }
+
+    public boolean isSupported(boolean allowExceedsCapabilities) {
+      for (int i = 0; i < trackSupport.length; i++) {
+        if (isTrackSupported(i, allowExceedsCapabilities)) return true;
+      }
+      return false;
+    }
+
+    public boolean isAdaptiveSupported() {
+      return adaptiveSupported;
+    }
+
+    public boolean isTrackSelected(int trackIndex) {
+      return trackSelected[trackIndex];
+    }
+
+    public @C.TrackType int getType() {
+      return mediaTrackGroup.type;
+    }
+
+    @Override
+    public boolean equals(@Nullable Object other) {
+      if (this == other) return true;
+      if (other == null || getClass() != other.getClass()) return false;
+      Group that = (Group) other;
+      return adaptiveSupported == that.adaptiveSupported
+          && mediaTrackGroup.equals(that.mediaTrackGroup)
+          && Arrays.equals(trackSupport, that.trackSupport)
+          && Arrays.equals(trackSelected, that.trackSelected);
+    }
+
+    @Override
+    public int hashCode() {
+      int result = mediaTrackGroup.hashCode();
+      result = 31 * result + (adaptiveSupported ? 1 : 0);
+      result = 31 * result + Arrays.hashCode(trackSupport);
+      result = 31 * result + Arrays.hashCode(trackSelected);
+      return result;
+    }
+  }
+
+  public static final Tracks EMPTY = new Tracks(ImmutableList.of());
+
+  private final ImmutableList<Group> groups;
+
+  public Tracks(List<Group> groups) {
+    this.groups = ImmutableList.copyOf(groups);
+  }
+
+  public ImmutableList<Group> getGroups() {
+    return groups;
+  }
 
   public boolean isEmpty() {
-    return true;
+    return groups.isEmpty();
   }
 
   public boolean containsType(@C.TrackType int trackType) {
-    return false;
-  }
-
-  public boolean isTypeSupported(@C.TrackType int trackType) {
-    return false;
-  }
-
-  public boolean isTypeSupported(@C.TrackType int trackType, boolean allowExceedsCapabilities) {
+    for (Group group : groups) {
+      if (group.getType() == trackType) return true;
+    }
     return false;
   }
 
   public boolean isTypeSupportedOrEmpty(@C.TrackType int trackType) {
-    return true;
+    return isTypeSupportedOrEmpty(trackType, false);
   }
 
-  @UnstableApi
-  public boolean isTypeSupportedOrEmpty(
-      @C.TrackType int trackType, boolean allowExceedsCapabilities) {
-    return true;
+  public boolean isTypeSupportedOrEmpty(@C.TrackType int trackType, boolean allowExceedsCapabilities) {
+    return !containsType(trackType) || isTypeSupported(trackType, allowExceedsCapabilities);
+  }
+
+  public boolean isTypeSupported(@C.TrackType int trackType) {
+    return isTypeSupported(trackType, false);
+  }
+
+  public boolean isTypeSupported(@C.TrackType int trackType, boolean allowExceedsCapabilities) {
+    for (Group group : groups) {
+      if (group.getType() == trackType && group.isSupported(allowExceedsCapabilities)) return true;
+    }
+    return false;
   }
 
   public boolean isTypeSelected(@C.TrackType int trackType) {
+    for (Group group : groups) {
+      if (group.getType() == trackType && group.isSelected()) return true;
+    }
     return false;
   }
 
   @Override
   public boolean equals(@Nullable Object other) {
-    return other instanceof Tracks;
+    if (this == other) return true;
+    if (other == null || getClass() != other.getClass()) return false;
+    return groups.equals(((Tracks) other).groups);
   }
 
   @Override
   public int hashCode() {
-    return 1; // ImmutableList.of().hashCode()
+    return groups.hashCode();
   }
 }

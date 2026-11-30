@@ -42,6 +42,7 @@ val upstreamModules = listOf(
     "core/common",
     "core/network",
     "core/auth",
+    "core/addons",
     "data/spotify",
     "data/ytmusic",
     "data/soundcloud",
@@ -224,7 +225,7 @@ val generateAndroidResources by tasks.registering {
             // File-based resources (font, drawable, mipmap, raw).
             res.listFiles().orEmpty().filter { it.isDirectory }
                 .map { it to it.name.substringBefore('-') }
-                .filter { (_, type) -> type in setOf("font", "drawable", "mipmap", "raw", "xml") }
+                .filter { (_, type) -> type in setOf("font", "drawable", "mipmap", "raw", "xml", "layout") }
                 .flatMap { (dir, type) ->
                     val qualifiers = dir.name.substringAfter('-', "")
                     dir.listFiles().orEmpty().map { Triple(type, it, rank(qualifiers)) }
@@ -237,6 +238,11 @@ val generateAndroidResources by tasks.registering {
                     file.copyTo(resRoot.resolve(path), overwrite = true)
                     id(type, key.second, "file:$path")
                 }
+            // View ids a layout declares (`@+id/name`), as aapt2 assigns them.
+            res.listFiles().orEmpty().filter { it.isDirectory && it.name.substringBefore('-') == "layout" }
+                .flatMap { it.listFiles().orEmpty().filter { f -> f.extension == "xml" } }
+                .flatMap { Regex("""@\+id/([A-Za-z0-9_]+)""").findAll(it.readText()).map { m -> m.groupValues[1] }.toList() }
+                .sorted().forEach { id("id", it, "id:$it") }
             // values*/ strings and plurals: ids from the unqualified values/, translations from
             // values-<lang>[-r<REGION>]/ into stash-res/strings_<tag>.properties (same id keys).
             fun valueDirs() = res.listFiles().orEmpty().filter { it.isDirectory && (it.name == "values" || localeTag(it.name) != null) }
@@ -354,6 +360,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation("org.json:json:20250517") // org.json ships inside the Android framework; reference implementation on the JVM
     implementation("net.sf.kxml:kxml2:2.3.0") // XmlPullParser + kXML, the parser the Android framework bundles
+    implementation("com.ibm.icu:icu4j:78.3") // android.icu.* is ICU4J repackaged in the framework (MessageFormat plurals/ordinals, CompactDecimalFormat)
     implementation("com.google.crypto.tink:tink:${libs.versions.tink.get()}") // JVM flavour of tink-android
     implementation("com.google.guava:guava:33.4.8-jre") // ListenableFuture/ImmutableList used by WorkManager + media3 APIs
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:${libs.versions.coroutines.get()}") // == upstream libs.kotlinx.coroutines.guava
@@ -438,6 +445,48 @@ val generateMacIcon by tasks.registering {
     }
 }
 
+// Upstream's Tuning engine (core/media/src/main/cpp: Signalsmith Stretch behind JNI), built for
+// macOS from the same unmodified sources with the system clang, as its CMakeLists builds it for
+// Android. Only <android/log.h> comes from desktop/src/main/cpp (logging to stderr).
+val tuningSources = rootDir.resolve("../core/media/src/main/cpp")
+val tuningLibDir = layout.buildDirectory.dir("native/macos-arm64")
+val buildTuningLibrary by tasks.registering(Exec::class) {
+    val jni = tuningSources.resolve("stash_tuning_jni.cpp")
+    val out = tuningLibDir.map { it.file("libstash_tuning.dylib") }
+    inputs.dir(tuningSources)
+    inputs.dir(rootDir.resolve("src/main/cpp"))
+    outputs.file(out)
+    val javaHome = File(System.getProperty("java.home"))
+    doFirst {
+        // CMakeLists' guard: the vendored header must carry upstream's patch.
+        check(tuningSources.resolve("third_party/signalsmith-stretch/signalsmith-stretch.h").readText().contains("STASH PATCH")) {
+            "signalsmith-stretch.h is missing the STASH PATCH (see core/media/src/main/cpp/CMakeLists.txt)"
+        }
+        out.get().asFile.parentFile.mkdirs()
+    }
+    commandLine(
+        "/usr/bin/clang++", "-std=c++17", "-O3", "-ffast-math", "-DNDEBUG", "-fvisibility=hidden", "-Wall",
+        "-arch", "arm64", "-mmacosx-version-min=12.0", "-shared", "-fPIC",
+        "-I", rootDir.resolve("src/main/cpp").absolutePath,
+        "-I", tuningSources.resolve("third_party").absolutePath,
+        "-I", javaHome.resolve("include").absolutePath,
+        "-I", javaHome.resolve("include/darwin").absolutePath,
+        jni.absolutePath, "-o", out.get().asFile.absolutePath,
+    )
+}
+
+// The packaged app carries the library in Contents/app/resources (compose's appResourcesRootDir,
+// macos-arm64 folder); `run` and the tests load it from the build directory.
+val tuningAppResources = layout.buildDirectory.dir("native-app-resources")
+val stageTuningLibrary by tasks.registering(Sync::class) {
+    from(buildTuningLibrary)
+    into(tuningAppResources.map { it.dir("macos-arm64") })
+}
+tasks.withType<JavaExec>().configureEach {
+    dependsOn(buildTuningLibrary)
+    systemProperty("java.library.path", tuningLibDir.get().asFile.absolutePath)
+}
+
 // Apple jpackage requires major version >= 1 during bundle creation; we pass a
 // 1.x version to jpackage and then write the exact upstream Android versionName
 // ("0.9.108") and versionCode ("144") into Contents/Info.plist.
@@ -451,7 +500,10 @@ val jpackageSafeVersion = appVersionName.split('.').let { parts ->
 compose.desktop {
     application {
         mainClass = "com.stash.desktop.MainKt"
+        // The Tuning engine's dylib (stageTuningLibrary) sits in the app's resources folder.
+        jvmArgs("-Djava.library.path=\$APPDIR/resources")
         nativeDistributions {
+            appResourcesRootDir.set(tuningAppResources)
             targetFormats(TargetFormat.Dmg)
             packageName = appName
             packageVersion = jpackageSafeVersion
@@ -469,6 +521,7 @@ compose.desktop {
 }
 
 afterEvaluate {
+    tasks.matching { it.name.startsWith("prepareAppResources") }.configureEach { dependsOn(stageTuningLibrary) }
     tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }.configureEach {
         dependsOn(generateMacIcon)
         doLast {
@@ -641,4 +694,6 @@ configurations.matching { it.name.endsWith("CompileClasspath") || it.name.endsWi
 // `./gradlew -p desktop test -Pstash.networkTests=true`.
 tasks.withType<Test>().configureEach {
     systemProperty("stash.networkTests", providers.gradleProperty("stash.networkTests").getOrElse("false"))
+    dependsOn(buildTuningLibrary)
+    systemProperty("java.library.path", tuningLibDir.get().asFile.absolutePath)
 }

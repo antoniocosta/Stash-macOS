@@ -2,18 +2,26 @@ package com.stash.desktop
 
 import android.content.ComponentName
 import android.net.Uri
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.stash.core.media.service.StashPlaybackService
+import com.stash.core.media.streaming.AddonCheckedMediaSource
+import com.stash.core.media.streaming.AddonStreamCheck
+import com.stash.core.media.streaming.AddonStreamRefusedException
+import com.stash.core.media.streaming.AddonStreamRung
+import com.stash.data.download.lossless.LosslessSourceHealthGate
 import com.stash.core.model.TrackItem
 import com.stash.desktop.media.FfTools
 import com.stash.data.ytmusic.model.SearchResultSection
@@ -145,6 +153,58 @@ class PlaybackTest {
             val segments = server.requests.filter { it.first.endsWith(".ts") }
             assertTrue(segments.size >= 4, "segments requested: ${server.requests}")
             assertTrue(server.requests.all { it.second == "StashTest" }, "a request bypassed the DataSource: ${server.requests}")
+        }
+    }
+
+    /** Plays [file] as an add-on's stream that says it is lossless, through upstream's add-on check. */
+    private fun playAsLosslessAddonStream(file: File, check: AddonStreamCheck): Pair<ExoPlayer, CopyOnWriteArrayList<PlaybackException>> {
+        val runtime = StashDesktopRuntime.bootstrap(runOnCreate = false)
+        val claim = AddonStreamCheck.Claim("${AddonStreamRung.ORIGIN_PREFIX}test", trackId = 7L, mediaId = "7", statedLossless = true, songMs = 4_000L)
+        val child = ProgressiveMediaSource.Factory(DefaultDataSource.Factory(runtime.application))
+            .createMediaSource(MediaItem.fromUri(Uri.fromFile(file)))
+        val player = standalonePlayer()
+        val errors = CopyOnWriteArrayList<PlaybackException>()
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) { errors += error }
+        })
+        player.setMediaSource(AddonCheckedMediaSource(child, check) { claim })
+        player.prepare()
+        player.play()
+        return player to errors
+    }
+
+    @Test
+    fun `an add-on's lossy stream that claims lossless is refused before it plays`() {
+        val dir = Files.createTempDirectory("stash-addon").toFile()
+        val aac = File(dir, "claimed-flac.m4a").also {
+            ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=4", "-ac", "2", "-c:a", "aac", "-b:a", "128k", it.absolutePath)
+        }
+        val check = AddonStreamCheck(LosslessSourceHealthGate())
+        val (player, errors) = playAsLosslessAddonStream(aac, check)
+        try {
+            waitFor(10_000, "the add-on check's verdict") { errors.isNotEmpty() || player.currentPosition > 0 }
+            assertTrue(AddonStreamRefusedException.isIn(errors.firstOrNull()), "refused as an add-on stream: ${errors.firstOrNull()?.cause}")
+            assertTrue(player.currentPosition == 0L, "no sample of it played (${player.currentPosition} ms)")
+            assertTrue(check.takeRefusal(7L), "the check recorded the refusal for the song")
+        } finally {
+            player.release()
+        }
+    }
+
+    @Test
+    fun `an add-on's real FLAC plays and the player reports its format as the current tracks`() {
+        val dir = Files.createTempDirectory("stash-addon").toFile()
+        val flac = File(dir, "real.flac").also {
+            ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=4", "-ac", "2", "-c:a", "flac", it.absolutePath)
+        }
+        val (player, errors) = playAsLosslessAddonStream(flac, AddonStreamCheck(LosslessSourceHealthGate()))
+        try {
+            waitFor(10_000, "playback") { errors.isNotEmpty() || player.currentPosition > 500 }
+            assertTrue(errors.isEmpty(), "playback error: ${errors.firstOrNull()?.message}")
+            val format = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }?.getTrackFormat(0)
+            assertTrue(format?.sampleMimeType == "audio/flac", "current tracks: ${format?.sampleMimeType}")
+        } finally {
+            player.release()
         }
     }
 

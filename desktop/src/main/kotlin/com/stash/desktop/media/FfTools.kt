@@ -39,6 +39,16 @@ internal object FfTools {
         }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
+    /** Presentation times (µs) of stream [index]'s packets, in file order; read without decoding. */
+    fun packetTimesUs(file: File, index: Int): LongArray {
+        val ffprobe = resolve("ffprobe") ?: throw IOException("ffprobe not found (install ffmpeg)")
+        val out = exec(listOf(ffprobe.path, "-v", "error", "-select_streams", index.toString(), "-show_entries", "packet=pts_time", "-of", "csv=p=0", "file:" + file.absolutePath))
+        return out.toString(Charsets.UTF_8).lineSequence()
+            .mapNotNull { it.trim().trimEnd(',').toBigDecimalOrNull() }
+            .map { it.movePointRight(6).toLong() }
+            .toList().toLongArray()
+    }
+
     private fun exec(cmd: List<String>): ByteArray {
         val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
         p.outputStream.close()

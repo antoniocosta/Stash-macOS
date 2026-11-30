@@ -68,10 +68,7 @@ class AudioDeviceInfo internal constructor(
     }
 }
 
-abstract class AudioDeviceCallback {
-    open fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {}
-    open fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {}
-}
+// AudioDeviceCallback is Java (java/android/media/AudioDeviceCallback.java): upstream overrides it with both nullabilities.
 
 /** Desktop shim for android.media.AudioFormat: the constants plus the (encoding, rate, mask) value. */
 class AudioFormat private constructor(

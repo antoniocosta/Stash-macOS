@@ -8,8 +8,10 @@ open class View(val context: Context) {
     var layoutParams: ViewGroup.LayoutParams? = null
     var keepScreenOn: Boolean = false
     var visibility: Int = VISIBLE
-    var parent: ViewParent? = null
-        internal set
+    /** The view's parent (ViewGroup.addView sets it), as on Android. */
+    open val parent: ViewParent? get() = parentField
+
+    internal var parentField: ViewParent? = null
 
     open fun setBackgroundColor(color: Int) {}
 
@@ -28,4 +30,7 @@ open class View(val context: Context) {
 }
 
 /** Desktop shim for android.view.ViewParent. */
-interface ViewParent
+interface ViewParent {
+    /** The parent's own parent, null at the root. */
+    val parent: ViewParent?
+}

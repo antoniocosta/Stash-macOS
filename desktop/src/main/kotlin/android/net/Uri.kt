@@ -34,6 +34,34 @@ abstract class Uri internal constructor() : Parcelable, Comparable<Uri> {
     /** First decoded value of query parameter [key], "" if present without value, null if absent. */
     abstract fun getQueryParameter(key: String): String?
 
+    /** The decoded names of the query's parameters, in order, each once (AOSP). */
+    val queryParameterNames: Set<String>
+        get() {
+            if (isOpaque) throw UnsupportedOperationException("This isn't a hierarchical URI.")
+            val q = encodedQuery ?: return emptySet()
+            val names = LinkedHashSet<String>()
+            for (param in q.split('&')) {
+                if (param.isEmpty()) continue
+                val eq = param.indexOf('=')
+                names += decode(if (eq == -1) param else param.substring(0, eq), false)
+            }
+            return java.util.Collections.unmodifiableSet(names)
+        }
+
+    /** Every decoded value of query parameter [key], in order (AOSP: no '+' to space here). */
+    fun getQueryParameters(key: String): List<String> {
+        if (isOpaque) throw UnsupportedOperationException("This isn't a hierarchical URI.")
+        val q = encodedQuery ?: return emptyList()
+        val encodedKey = encode(key, null)
+        val values = ArrayList<String>()
+        for (param in q.split('&')) {
+            val eq = param.indexOf('=')
+            val name = if (eq == -1) param else param.substring(0, eq)
+            if (name == encodedKey) values += if (eq == -1) "" else decode(param.substring(eq + 1), false)
+        }
+        return java.util.Collections.unmodifiableList(values)
+    }
+
     /** A Builder seeded with this URI's encoded components (opaque part for opaque URIs), as in AOSP. */
     fun buildUpon(): Builder =
         if (isHierarchical) {

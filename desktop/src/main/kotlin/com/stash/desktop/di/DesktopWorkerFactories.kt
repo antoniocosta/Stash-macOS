@@ -6,6 +6,7 @@ import androidx.work.WorkerParameters
 import com.stash.core.data.share.SharedMixFollowWorker
 import com.stash.core.data.share.SharedMixPublishWorker
 import com.stash.core.data.share.SharedMixUnshareWorker
+import com.stash.core.data.social.LikeMirrorWorker
 import com.stash.core.data.sync.workers.ArtBackfillWorker
 import com.stash.core.data.sync.workers.ArtistGenreWorker
 import com.stash.core.data.sync.workers.ArtistImageBackfillWorker
@@ -14,6 +15,7 @@ import com.stash.core.data.sync.workers.CanonicalRecomputeWorker
 import com.stash.core.data.sync.workers.DailySyncTriggerWorker
 import com.stash.core.data.sync.workers.DiffWorker
 import com.stash.core.data.sync.workers.DiscoveryDownloadWorker
+import com.stash.core.data.sync.workers.DuplicateCleanupWorker
 import com.stash.core.data.sync.workers.FlacUpgradeWorker
 import com.stash.core.data.sync.workers.LoudnessBackfillWorker
 import com.stash.core.data.sync.workers.PlaylistFetchWorker
@@ -28,7 +30,7 @@ import com.stash.core.data.weblink.mirror.MirrorSyncWorker
 import com.stash.data.cloud.scan.CloudScanWorker
 import com.stash.data.cloud.upload.CloudUploadWorker
 import com.stash.data.download.backfill.MetadataBackfillWorker
-import com.stash.data.download.backfill.YtLibraryBackfillWorker
+import com.stash.data.download.clips.ExistingClipCheckWorker
 import com.stash.data.download.lossless.LosslessRetryWorker
 import com.stash.data.download.ytdlp.YtDlpUpdateWorker
 import com.stash.data.lyrics.worker.LyricsFetchWorker
@@ -152,11 +154,6 @@ interface YtDlpUpdateWorkerFactory {
 }
 
 @AssistedFactory
-interface YtLibraryBackfillWorkerFactory {
-    fun create(appContext: Context, params: WorkerParameters): YtLibraryBackfillWorker
-}
-
-@AssistedFactory
 interface MetadataBackfillWorkerFactory {
     fun create(appContext: Context, params: WorkerParameters): MetadataBackfillWorker
 }
@@ -211,6 +208,21 @@ interface CloudUploadWorkerFactory {
     fun create(context: Context, params: WorkerParameters): CloudUploadWorker
 }
 
+@AssistedFactory
+interface DuplicateCleanupWorkerFactory {
+    fun create(appContext: Context, params: WorkerParameters): DuplicateCleanupWorker
+}
+
+@AssistedFactory
+interface ExistingClipCheckWorkerFactory {
+    fun create(appContext: Context, params: WorkerParameters): ExistingClipCheckWorker
+}
+
+@AssistedFactory
+interface LikeMirrorWorkerFactory {
+    fun create(appContext: Context, params: WorkerParameters): LikeMirrorWorker
+}
+
 @Singleton
 class DesktopWorkerRegistrar @Inject constructor(
     private val workerFactory: HiltWorkerFactory,
@@ -236,7 +248,6 @@ class DesktopWorkerRegistrar @Inject constructor(
     private val sharedMixUnshare: SharedMixUnshareWorkerFactory,
     private val losslessRetry: LosslessRetryWorkerFactory,
     private val ytDlpUpdate: YtDlpUpdateWorkerFactory,
-    private val ytLibraryBackfill: YtLibraryBackfillWorkerFactory,
     private val metadataBackfill: MetadataBackfillWorkerFactory,
     private val mirrorSync: MirrorSyncWorkerFactory,
     private val canonicalRecompute: CanonicalRecomputeWorkerFactory,
@@ -248,6 +259,9 @@ class DesktopWorkerRegistrar @Inject constructor(
     private val recordTaste: RecordTasteWorkerFactory,
     private val cloudScan: CloudScanWorkerFactory,
     private val cloudUpload: CloudUploadWorkerFactory,
+    private val likeMirror: LikeMirrorWorkerFactory,
+    private val existingClipCheck: ExistingClipCheckWorkerFactory,
+    private val duplicateCleanup: DuplicateCleanupWorkerFactory,
 ) {
     fun registerAll() {
         workerFactory.register<ArtBackfillWorker>(artBackfill::create)
@@ -272,7 +286,6 @@ class DesktopWorkerRegistrar @Inject constructor(
         workerFactory.register<SharedMixUnshareWorker>(sharedMixUnshare::create)
         workerFactory.register<LosslessRetryWorker>(losslessRetry::create)
         workerFactory.register<YtDlpUpdateWorker>(ytDlpUpdate::create)
-        workerFactory.register<YtLibraryBackfillWorker>(ytLibraryBackfill::create)
         workerFactory.register<MetadataBackfillWorker>(metadataBackfill::create)
         workerFactory.register<MirrorSyncWorker>(mirrorSync::create)
         workerFactory.register<CanonicalRecomputeWorker>(canonicalRecompute::create)
@@ -284,5 +297,8 @@ class DesktopWorkerRegistrar @Inject constructor(
         workerFactory.register<RecordTasteWorker>(recordTaste::create)
         workerFactory.register<CloudScanWorker>(cloudScan::create)
         workerFactory.register<CloudUploadWorker>(cloudUpload::create)
+        workerFactory.register<LikeMirrorWorker>(likeMirror::create)
+        workerFactory.register<ExistingClipCheckWorker>(existingClipCheck::create)
+        workerFactory.register<DuplicateCleanupWorker>(duplicateCleanup::create)
     }
 }

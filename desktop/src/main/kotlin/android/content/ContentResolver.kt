@@ -47,6 +47,14 @@ open class ContentResolver internal constructor(private val context: Context) {
     open fun getType(url: Uri): String? = null
 
     /**
+     * Content observers. The only URIs upstream observes are system settings, which never change on
+     * the desktop (Settings.Global answers fixed values), so nothing is ever notified.
+     */
+    open fun registerContentObserver(uri: Uri, notifyForDescendants: Boolean, observer: android.database.ContentObserver) {}
+
+    open fun unregisterContentObserver(observer: android.database.ContentObserver) {}
+
+    /**
      * Queries the desktop's providers: a `file:` document (its OpenableColumns / Document columns)
      * or a `file:` children URI from DocumentsContract (one row per entry of the folder). Anything
      * else has no provider, which Android answers with null.

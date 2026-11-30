@@ -15,8 +15,10 @@
  *
  * Desktop port (Stash macOS): the media3 1.9.2 MediaItem API that a progressive audio player
  * uses -- mediaId, localConfiguration (uri, mimeType, customCacheKey, tag, imageDurationMs),
- * mediaMetadata, requestMetadata -- with media3's exact builder / equals / hashCode semantics.
- * Omitted: ClippingConfiguration, LiveConfiguration, DrmConfiguration, AdsConfiguration,
+ * mediaMetadata, requestMetadata, clippingConfiguration -- with media3's exact builder / equals /
+ * hashCode semantics. Upstream only carries an item's clipping over to a copy of it (it never
+ * clips), so the desktop player plays every item whole.
+ * Omitted: LiveConfiguration, DrmConfiguration, AdsConfiguration,
  * stream keys and subtitle configurations (none exist in this port; an item built here equals
  * media3's item with those at their defaults). Bundle serialization only ever crosses this process
  * (the desktop has no Binder), so toBundle* hands the item itself over by reference.
@@ -67,16 +69,19 @@ public final class MediaItem {
     private long imageDurationMs;
     @Nullable private MediaMetadata mediaMetadata;
     private RequestMetadata requestMetadata;
+    private ClippingConfiguration.Builder clippingConfiguration;
 
     /** Creates a builder. */
     public Builder() {
       requestMetadata = RequestMetadata.EMPTY;
       imageDurationMs = C.TIME_UNSET;
+      clippingConfiguration = new ClippingConfiguration.Builder();
     }
 
     private Builder(MediaItem mediaItem) {
       this();
       mediaId = mediaItem.mediaId;
+      clippingConfiguration = mediaItem.clippingConfiguration.buildUpon();
       mediaMetadata = mediaItem.mediaMetadata;
       requestMetadata = mediaItem.requestMetadata;
       @Nullable LocalConfiguration localConfiguration = mediaItem.localConfiguration;
@@ -184,6 +189,12 @@ public final class MediaItem {
       return this;
     }
 
+    /** Sets the {@link ClippingConfiguration}, defaults to {@link ClippingConfiguration#UNSET}. */
+    public Builder setClippingConfiguration(ClippingConfiguration clippingConfiguration) {
+      this.clippingConfiguration = clippingConfiguration.buildUpon();
+      return this;
+    }
+
     /** Returns a new {@link MediaItem} instance with the current builder values. */
     public MediaItem build() {
       @Nullable LocalConfiguration localConfiguration = null;
@@ -194,6 +205,7 @@ public final class MediaItem {
       }
       return new MediaItem(
           mediaId != null ? mediaId : DEFAULT_MEDIA_ID,
+          clippingConfiguration.buildClippingProperties(),
           localConfiguration,
           mediaMetadata != null ? mediaMetadata : MediaMetadata.EMPTY,
           requestMetadata);
@@ -441,13 +453,155 @@ public final class MediaItem {
   /** The media {@link RequestMetadata}. */
   public final RequestMetadata requestMetadata;
 
+  /** The clipping properties. */
+  public final ClippingConfiguration clippingConfiguration;
+
+  /** @deprecated Use {@link #clippingConfiguration} instead. */
+  @UnstableApi @Deprecated public final ClippingProperties clippingProperties;
+
+  /** Optionally clips the media item to a custom start and end position. */
+  public static class ClippingConfiguration {
+    public static final ClippingConfiguration UNSET = new ClippingConfiguration.Builder().build();
+
+    public static final class Builder {
+      private long startPositionUs;
+      private long endPositionUs = C.TIME_END_OF_SOURCE;
+      private boolean relativeToLiveWindow;
+      private boolean relativeToDefaultPosition;
+      private boolean startsAtKeyFrame;
+      private boolean allowUnseekableMedia;
+
+      public Builder() {}
+
+      private Builder(ClippingConfiguration c) {
+        startPositionUs = c.startPositionUs;
+        endPositionUs = c.endPositionUs;
+        relativeToLiveWindow = c.relativeToLiveWindow;
+        relativeToDefaultPosition = c.relativeToDefaultPosition;
+        startsAtKeyFrame = c.startsAtKeyFrame;
+        allowUnseekableMedia = c.allowUnseekableMedia;
+      }
+
+      public Builder setStartPositionMs(long startPositionMs) {
+        return setStartPositionUs(androidx.media3.common.util.Util.msToUs(startPositionMs));
+      }
+
+      public Builder setStartPositionUs(long startPositionUs) {
+        checkArgument(startPositionUs >= 0);
+        this.startPositionUs = startPositionUs;
+        return this;
+      }
+
+      public Builder setEndPositionMs(long endPositionMs) {
+        return setEndPositionUs(androidx.media3.common.util.Util.msToUs(endPositionMs));
+      }
+
+      public Builder setEndPositionUs(long endPositionUs) {
+        checkArgument(endPositionUs == C.TIME_END_OF_SOURCE || endPositionUs >= 0);
+        this.endPositionUs = endPositionUs;
+        return this;
+      }
+
+      public Builder setRelativeToLiveWindow(boolean relativeToLiveWindow) {
+        this.relativeToLiveWindow = relativeToLiveWindow;
+        return this;
+      }
+
+      public Builder setRelativeToDefaultPosition(boolean relativeToDefaultPosition) {
+        this.relativeToDefaultPosition = relativeToDefaultPosition;
+        return this;
+      }
+
+      public Builder setStartsAtKeyFrame(boolean startsAtKeyFrame) {
+        this.startsAtKeyFrame = startsAtKeyFrame;
+        return this;
+      }
+
+      public Builder setAllowUnseekableMedia(boolean allowUnseekableMedia) {
+        this.allowUnseekableMedia = allowUnseekableMedia;
+        return this;
+      }
+
+      public ClippingConfiguration build() {
+        return new ClippingProperties(this);
+      }
+
+      @Deprecated
+      public ClippingProperties buildClippingProperties() {
+        return new ClippingProperties(this);
+      }
+    }
+
+    public final long startPositionMs;
+    public final long startPositionUs;
+    public final long endPositionMs;
+    public final long endPositionUs;
+    public final boolean relativeToLiveWindow;
+    public final boolean relativeToDefaultPosition;
+    public final boolean startsAtKeyFrame;
+    public final boolean allowUnseekableMedia;
+
+    private ClippingConfiguration(Builder builder) {
+      this.startPositionUs = builder.startPositionUs;
+      this.startPositionMs = androidx.media3.common.util.Util.usToMs(builder.startPositionUs);
+      this.endPositionUs = builder.endPositionUs;
+      this.endPositionMs = androidx.media3.common.util.Util.usToMs(builder.endPositionUs);
+      this.relativeToLiveWindow = builder.relativeToLiveWindow;
+      this.relativeToDefaultPosition = builder.relativeToDefaultPosition;
+      this.startsAtKeyFrame = builder.startsAtKeyFrame;
+      this.allowUnseekableMedia = builder.allowUnseekableMedia;
+    }
+
+    public Builder buildUpon() {
+      return new Builder(this);
+    }
+
+    @Override
+    public boolean equals(@Nullable Object obj) {
+      if (this == obj) return true;
+      if (!(obj instanceof ClippingConfiguration)) return false;
+      ClippingConfiguration other = (ClippingConfiguration) obj;
+      return startPositionUs == other.startPositionUs
+          && endPositionUs == other.endPositionUs
+          && relativeToLiveWindow == other.relativeToLiveWindow
+          && relativeToDefaultPosition == other.relativeToDefaultPosition
+          && startsAtKeyFrame == other.startsAtKeyFrame
+          && allowUnseekableMedia == other.allowUnseekableMedia;
+    }
+
+    @Override
+    public int hashCode() {
+      int result = (int) (startPositionUs ^ (startPositionUs >>> 32));
+      result = 31 * result + (int) (endPositionUs ^ (endPositionUs >>> 32));
+      result = 31 * result + (relativeToLiveWindow ? 1 : 0);
+      result = 31 * result + (relativeToDefaultPosition ? 1 : 0);
+      result = 31 * result + (startsAtKeyFrame ? 1 : 0);
+      result = 31 * result + (allowUnseekableMedia ? 1 : 0);
+      return result;
+    }
+  }
+
+  /** @deprecated Use {@link ClippingConfiguration} instead. */
+  @UnstableApi
+  @Deprecated
+  public static final class ClippingProperties extends ClippingConfiguration {
+    public static final ClippingProperties UNSET = new ClippingConfiguration.Builder().buildClippingProperties();
+
+    private ClippingProperties(ClippingConfiguration.Builder builder) {
+      super(builder);
+    }
+  }
+
   @SuppressWarnings("deprecation") // Setting deprecated field.
   private MediaItem(
       String mediaId,
+      ClippingProperties clippingConfiguration,
       @Nullable LocalConfiguration localConfiguration,
       MediaMetadata mediaMetadata,
       RequestMetadata requestMetadata) {
     this.mediaId = mediaId;
+    this.clippingConfiguration = clippingConfiguration;
+    this.clippingProperties = clippingConfiguration;
     this.localConfiguration = localConfiguration;
     this.playbackProperties = localConfiguration;
     this.mediaMetadata = mediaMetadata;
@@ -501,6 +655,7 @@ public final class MediaItem {
     MediaItem other = (MediaItem) obj;
 
     return Objects.equals(mediaId, other.mediaId)
+        && clippingConfiguration.equals(other.clippingConfiguration)
         && Objects.equals(localConfiguration, other.localConfiguration)
         && Objects.equals(mediaMetadata, other.mediaMetadata)
         && Objects.equals(requestMetadata, other.requestMetadata);
@@ -510,6 +665,7 @@ public final class MediaItem {
   public int hashCode() {
     int result = mediaId.hashCode();
     result = 31 * result + (localConfiguration != null ? localConfiguration.hashCode() : 0);
+    result = 31 * result + clippingConfiguration.hashCode();
     result = 31 * result + mediaMetadata.hashCode();
     result = 31 * result + requestMetadata.hashCode();
     return result;

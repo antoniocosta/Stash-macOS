@@ -35,6 +35,13 @@ class PackageInstaller private constructor() {
     fun openSession(sessionId: Int): Session = throw IOException("Package installs are not supported on macOS")
     fun abandonSession(sessionId: Int) {}
 
+    /** No install session is ever created on macOS (createSession refuses). */
+    class SessionInfo internal constructor(val sessionId: Int)
+
+    fun getSessionInfo(sessionId: Int): SessionInfo? = null
+
+    val mySessions: List<SessionInfo> get() = emptyList()
+
     companion object {
         internal val INSTANCE = PackageInstaller()
         const val EXTRA_STATUS = "android.content.pm.extra.STATUS"

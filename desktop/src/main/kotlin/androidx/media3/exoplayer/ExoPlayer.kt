@@ -19,7 +19,10 @@ import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.source.DesktopManifestMediaSource
+import androidx.media3.exoplayer.source.DesktopPeriods
 import androidx.media3.exoplayer.source.DesktopManifestProxy
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ShuffleOrder
@@ -977,25 +980,61 @@ internal class DesktopExoPlayer(
     }
 
     /** Tells analytics listeners what the source is (ffprobe of the file, when there is one) on the application thread. */
-    private fun reportSourceFormat(file: File?) {
+    private fun reportSourceFormat(probed: androidx.media3.common.Format?) {
         if (analyticsListeners.isEmpty()) return
-        Thread({
-            val format = runCatching { file?.let(::probeFormat) }.getOrNull()
-                ?: androidx.media3.common.Format.Builder()
-                    .setSampleMimeType(androidx.media3.common.MimeTypes.AUDIO_RAW)
-                    .setSampleRate(OUTPUT_SAMPLE_RATE.toInt())
-                    .setChannelCount(OUTPUT_CHANNELS)
-                    .setPcmEncoding((audioSink as? DefaultAudioSink)?.pcmEncoding ?: C.ENCODING_PCM_16BIT)
-                    .build()
-            javax.swing.SwingUtilities.invokeLater {
-                analyticsListeners.forEach { it.onAudioInputFormatChanged(eventTime(), format, null) }
-            }
-        }, "StashExoProbe-$sessionId").apply { isDaemon = true; start() }
+        val format = probed
+            ?: androidx.media3.common.Format.Builder()
+                .setSampleMimeType(androidx.media3.common.MimeTypes.AUDIO_RAW)
+                .setSampleRate(OUTPUT_SAMPLE_RATE.toInt())
+                .setChannelCount(OUTPUT_CHANNELS)
+                .setPcmEncoding((audioSink as? DefaultAudioSink)?.pcmEncoding ?: C.ENCODING_PCM_16BIT)
+                .build()
+        javax.swing.SwingUtilities.invokeLater {
+            analyticsListeners.forEach { it.onAudioInputFormatChanged(eventTime(), format, null) }
+        }
     }
 
-    private fun probeFormat(file: File): androidx.media3.common.Format? {
+    /** [format]: the audio the player decodes; [formats]: every stream in the file, as the extractor's track groups. */
+    private class ProbedStream(val format: androidx.media3.common.Format?, val formats: List<androidx.media3.common.Format>, val durationUs: Long)
+
+    /**
+     * ffprobe's view of the stream in [file]: its first audio format, every stream's format (video
+     * ones too, so the add-on check sees a video; an attached cover is not a stream), and its length
+     * when that is the stream's
+     * own (the whole file is here, or the container states it up front: FLAC's STREAMINFO, MP4's
+     * moov, Matroska's duration). A partial MP3 or Ogg's length is only an estimate from the bytes
+     * so far, which would read as a clip, so it is left unknown.
+     */
+    private fun probeStream(file: File, complete: Boolean): ProbedStream {
         val probe = FfTools.probe(file)
-        val stream = probe.streams.firstOrNull { probe.str(it, "codec_type") == "audio" } ?: return null
+        val formatName = probe.str(probe.format, "format_name").orEmpty()
+        val audio = probe.streams.firstOrNull { probe.str(it, "codec_type") == "audio" }
+        val stated = complete || formatName.contains("flac") || formatName.contains("mp4") || formatName.contains("matroska")
+        val durationUs = probe.str(probe.format, "duration")?.toBigDecimalOrNull()
+            ?.takeIf { stated && it.signum() > 0 }?.movePointRight(6)?.toLong() ?: C.TIME_UNSET
+        val format = audio?.let { audioFormat(probe, it) }
+        val formats = probe.streams.filterNot(probe::isAttachedPic).mapNotNull { s ->
+            when (probe.str(s, "codec_type")) {
+                "audio" -> if (s === audio) format else audioFormat(probe, s)
+                "video" -> androidx.media3.common.Format.Builder().setSampleMimeType(videoMimeType(probe.str(s, "codec_name").orEmpty())).build()
+                else -> null
+            }
+        }
+        return ProbedStream(format, formats, durationUs)
+    }
+
+    private fun videoMimeType(codec: String): String = when (codec) {
+        "h264" -> "video/avc"
+        "hevc" -> "video/hevc"
+        "vp8" -> "video/x-vnd.on2.vp8"
+        "vp9" -> "video/x-vnd.on2.vp9"
+        "av1" -> "video/av01"
+        "mpeg4" -> "video/mp4v-es"
+        "mjpeg" -> "video/mjpeg"
+        else -> "video/$codec"
+    }
+
+    private fun audioFormat(probe: FfTools.Probe, stream: kotlinx.serialization.json.JsonObject): androidx.media3.common.Format {
         val codec = probe.str(stream, "codec_name").orEmpty()
         val bits = probe.int(stream, "bits_per_raw_sample")?.takeIf { it > 0 } ?: probe.int(stream, "bits_per_sample")?.takeIf { it > 0 }
         val mime = when (codec) {
@@ -1079,7 +1118,23 @@ internal class DesktopExoPlayer(
         source: MediaSource,
         startPosMs: Long,
     ) {
-        val dataSource = source.createDataSource()
+        setTracks(Tracks.EMPTY)
+        // media3's period model: the source's period chain (upstream's add-on check wraps it) ends in
+        // the stream the player reads. A chain that refused the stream up front never opens it.
+        val periods = try {
+            DesktopPeriods.open(source, androidx.media3.common.util.Util.msToUs(startPosMs.coerceAtLeast(0L))).also { opened ->
+                try {
+                    opened.throwIfRefusedUpFront()
+                } catch (t: Throwable) {
+                    opened.close()
+                    throw t
+                }
+            }
+        } catch (t: Throwable) {
+            reportPlaybackError(gen, item, t)
+            return
+        }
+        val dataSource = periods.stream.dataSource
         var output: AudioOutput? = null
         var ffmpegProc: Process? = null
         var tempStreamFile: File? = null
@@ -1101,7 +1156,7 @@ internal class DesktopExoPlayer(
 
             // HLS / DASH: ffmpeg demuxes, reading the manifest and its segments through this
             // source's DataSource behind a loopback proxy (upstream's gates and refresh apply).
-            manifestSession = (source as? DesktopManifestMediaSource)?.let { m ->
+            manifestSession = (periods.stream.source as? DesktopManifestMediaSource)?.let { m ->
                 DesktopManifestProxy.open(m.manifestUri, m.manifestDataSourceFactory)
             }
             val manifestInput: String? = manifestSession?.url
@@ -1238,6 +1293,16 @@ internal class DesktopExoPlayer(
                 }
             }
 
+            // The period is prepared: the stream's format and length go to its chain, which may refuse it
+            // (an add-on's lossy, video or preview-length stream) before a sample of it plays.
+            val probeFile = localFile ?: tempStreamFile
+            val probed = probeFile?.let { f -> runCatching { probeStream(f, complete = localFile != null) }.getOrNull() }
+            periods.prepared(probed?.formats.orEmpty(), probed?.durationUs ?: C.TIME_UNSET)
+            if (playbackGeneration.get() != gen) return
+            probed?.format?.let { format ->
+                setTracks(Tracks(listOf(Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
+            }
+
             currentPosMs.set(startPosMs.coerceAtLeast(0L))
             if (playbackGeneration.get() != gen) return
             updatePlaybackState(Player.STATE_READY)
@@ -1251,7 +1316,7 @@ internal class DesktopExoPlayer(
             output = openOutput(sink)
             var outputPlaying = false
             var outputVolume = -1f
-            reportSourceFormat(localFile)
+            reportSourceFormat(probed?.format)
 
             if (ffmpegBin != null) {
                 val resolvedLocalFile = localFile
@@ -1465,21 +1530,9 @@ internal class DesktopExoPlayer(
                 }
             }
         } catch (t: Throwable) {
-            if (playbackGeneration.get() == gen && !Thread.currentThread().isInterrupted) {
-                android.util.Log.e("DesktopExo", "Playback error for mediaId=${item.mediaId}: ${t.message}", t)
-                val err = PlaybackException(
-                    t.message ?: "Playback error",
-                    t,
-                    PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
-                )
-                lastError = err
-                updatePlaybackState(Player.STATE_IDLE)
-                notifyListeners(Player.EVENT_PLAYER_ERROR) {
-                    it.onPlayerError(err)
-                    it.onPlayerErrorChanged(err)
-                }
-            }
+            reportPlaybackError(gen, item, t)
         } finally {
+            periods.close()
             manifestSession?.close()
             runCatching { ffmpegProc?.destroyForcibly() }
             runCatching { output?.release() }
@@ -1488,6 +1541,34 @@ internal class DesktopExoPlayer(
                 runCatching { tempStreamFile.delete() }
             }
         }
+    }
+
+    private fun reportPlaybackError(gen: Int, item: MediaItem, t: Throwable) {
+        if (playbackGeneration.get() != gen || Thread.currentThread().isInterrupted) return
+        android.util.Log.e("DesktopExo", "Playback error for mediaId=${item.mediaId}: ${t.message}", t)
+        val err = PlaybackException(
+            t.message ?: "Playback error",
+            t,
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+        )
+        lastError = err
+        updatePlaybackState(Player.STATE_IDLE)
+        notifyListeners(Player.EVENT_PLAYER_ERROR) {
+            it.onPlayerError(err)
+            it.onPlayerErrorChanged(err)
+        }
+    }
+
+    // ── Tracks: the stream being decoded, as ExoPlayer reports it once its extractor has read it ──
+
+    @Volatile private var tracks: Tracks = Tracks.EMPTY
+
+    override fun getCurrentTracks(): Tracks = tracks
+
+    private fun setTracks(newTracks: Tracks) {
+        if (tracks == newTracks) return
+        tracks = newTracks
+        notifyListeners(Player.EVENT_TRACKS_CHANGED) { it.onTracksChanged(newTracks) }
     }
 
     private fun scalePcm16InPlace(buf: ByteArray, length: Int, volume: Float) {

@@ -15,6 +15,10 @@ class Looper private constructor() {
 
     fun isCurrentThread(): Boolean = SwingUtilities.isEventDispatchThread()
 
+    /** Kotlin's property view of the Java getter (`looper.isCurrentThread`), which upstream also uses. */
+    @get:JvmName("isCurrentThreadProperty")
+    val isCurrentThread: Boolean get() = SwingUtilities.isEventDispatchThread()
+
     internal fun post(r: Runnable) = SwingUtilities.invokeLater(r)
 
     companion object {

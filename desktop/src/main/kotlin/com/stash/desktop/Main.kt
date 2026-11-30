@@ -44,9 +44,9 @@ import javax.swing.SwingUtilities
 import org.jetbrains.skia.Image as SkiaImage
 
 object StashDesktopRuntime {
-    class Instance(
+    class Instance internal constructor(
         val application: StashApplication,
-        val component: DesktopAppComponent,
+        internal val component: DesktopAppComponent,
     )
 
     @Volatile

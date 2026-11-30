@@ -409,7 +409,7 @@ internal class DesktopWorkManager(
 
     private fun cancel(rec: Rec) {
         if (rec.state.isFinished) return
-        rec.worker?.let { it.stopped = true; runCatching { it.onStopped() } }
+        rec.worker?.let { it.stopReasonValue = WorkInfo.STOP_REASON_CANCELLED_BY_APP; it.stopped = true; runCatching { it.onStopped() } }
         rec.job?.cancel()
         rec.job = null
         rec.state = WorkInfo.State.CANCELLED

@@ -15,11 +15,19 @@ import java.math.BigDecimal
  */
 class MediaExtractor {
     private var formats: List<MediaFormat> = emptyList()
+    private var streamIndexes: List<Int> = emptyList()
+    private var path: String? = null
+    private var packets: LongArray = LongArray(0)
+    private var cursor = 0
 
     val trackCount: Int get() = formats.size
 
     fun setDataSource(path: String) {
-        formats = FfTools.probe(File(path)).let { p -> p.streams.filterNot(p::isAttachedPic).mapNotNull { toFormat(p, it) } }
+        val probe = FfTools.probe(File(path))
+        val tracks = probe.streams.filterNot(probe::isAttachedPic).mapNotNull { s -> toFormat(probe, s)?.let { it to (probe.int(s, "index") ?: 0) } }
+        formats = tracks.map { it.first }
+        streamIndexes = tracks.map { it.second }
+        this.path = path
     }
 
     fun setDataSource(context: Context, uri: Uri, headers: Map<String, String>?) {
@@ -30,7 +38,28 @@ class MediaExtractor {
     fun getTrackFormat(index: Int): MediaFormat =
         formats.getOrNull(index) ?: throw IllegalArgumentException("Track index $index out of range")
 
-    fun release() { formats = emptyList() }
+    /**
+     * Selects one track for [sampleTime] / [advance]. Its packet times are read once here with
+     * ffprobe (no decoding), as Android's extractor walks packets without decoding them.
+     */
+    fun selectTrack(index: Int) {
+        val file = File(checkNotNull(path) { "setDataSource first" })
+        packets = FfTools.packetTimesUs(file, streamIndexes.getOrNull(index) ?: throw IllegalArgumentException("Track index $index out of range"))
+        cursor = 0
+    }
+
+    /** The current packet's presentation time in µs, or -1 past the last one. */
+    val sampleTime: Long get() = if (cursor < packets.size) packets[cursor] else -1L
+
+    fun advance(): Boolean {
+        if (cursor < packets.size) cursor++
+        return cursor < packets.size
+    }
+
+    fun release() {
+        formats = emptyList()
+        packets = LongArray(0)
+    }
 
     private fun toFormat(p: FfTools.Probe, s: kotlinx.serialization.json.JsonObject): MediaFormat? {
         val codec = p.str(s, "codec_name") ?: return null

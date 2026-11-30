@@ -28,11 +28,12 @@ public interface MediaSource {
   }
 
   /**
-   * media3's period model. The desktop player reads a source through createDataSource and never
-   * asks for periods, so a plain source has none to give.
+   * media3's period model. A plain desktop source's period is the stream itself: a
+   * DesktopMediaPeriod over this source's data source, which is made now (as media3's
+   * ProgressiveMediaPeriod makes its own) and read by the player.
    */
   default MediaPeriod createPeriod(MediaPeriodId id, androidx.media3.exoplayer.upstream.Allocator allocator, long startPositionUs) {
-    throw new UnsupportedOperationException("The desktop player reads sources through createDataSource()");
+    return new DesktopMediaPeriod(this);
   }
 
   default void releasePeriod(MediaPeriod mediaPeriod) {}

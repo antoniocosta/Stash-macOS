@@ -59,6 +59,9 @@ class AudioManager {
 
     fun generateAudioSessionId(): Int = nextSessionId.getAndIncrement()
 
+    /** No telephony on the Mac: a call app's audio is just another app's, never a call mode. */
+    val mode: Int get() = MODE_NORMAL
+
     @Synchronized
     fun requestAudioFocus(focusRequest: AudioFocusRequest): Int {
         val currentTop = focusStack.lastOrNull()
@@ -115,6 +118,11 @@ class AudioManager {
 
     companion object {
         val INSTANCE = AudioManager()
+
+        const val MODE_NORMAL = 0
+        const val MODE_RINGTONE = 1
+        const val MODE_IN_CALL = 2
+        const val MODE_IN_COMMUNICATION = 3
 
         const val STREAM_MUSIC = 3
         const val GET_DEVICES_OUTPUTS = 2

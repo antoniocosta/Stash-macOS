@@ -24,5 +24,6 @@ class PowerManager internal constructor() {
 
     companion object {
         const val PARTIAL_WAKE_LOCK = 1
+        const val ACTION_POWER_SAVE_MODE_CHANGED = "android.os.action.POWER_SAVE_MODE_CHANGED"
     }
 }

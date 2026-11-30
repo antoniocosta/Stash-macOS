@@ -22,6 +22,17 @@ open class PackageManager internal constructor() {
         }
     }
 
+    /** The app's launcher icon (the same upstream mipmap the window and Dock use). */
+    @Throws(NameNotFoundException::class)
+    open fun getApplicationIcon(packageName: String): android.graphics.drawable.Drawable {
+        if (packageName != Context.PACKAGE_NAME) throw NameNotFoundException(packageName)
+        val png = listOf("ic_launcher_round.png", "ic_launcher.png").firstNotNullOfOrNull { name ->
+            PackageManager::class.java.getResourceAsStream("/stash-res/com.stash.app/mipmap/$name")?.use { it.readBytes() }
+        } ?: throw NameNotFoundException(packageName)
+        val image = javax.imageio.ImageIO.read(png.inputStream()) ?: throw NameNotFoundException(packageName)
+        return android.graphics.drawable.BitmapDrawable(android.graphics.Bitmap(image))
+    }
+
     open fun getLaunchIntentForPackage(packageName: String): Intent? =
         if (packageName != Context.PACKAGE_NAME) null
         else Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)

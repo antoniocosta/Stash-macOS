@@ -23,11 +23,10 @@
  * setDeviceVolume, increase/decreaseDeviceVolume, setDeviceMuted) is kept as public final
  * methods although the shim Player does not declare them.
  * Omitted (types/methods that do not exist in the shim): getApplicationLooper and the Looper /
- * Clock constructors (replaced by a no-arg constructor), tracks (State.currentTracks is always
- * Tracks.EMPTY-compatible; getCurrentTracks omitted), track selection parameters, video size /
+ * Clock constructors (replaced by a no-arg constructor), track selection parameters, video size /
  * surfaces / first-frame, cues, timed metadata, live configuration and ad playback states
- * (PeriodData has no adPlaybackState). Listener callbacks for those (onTracksChanged,
- * onDeviceInfoChanged, ...) do not exist in the shim; a DeviceInfo change still sets
+ * (PeriodData has no adPlaybackState). Listener callbacks for those (onDeviceInfoChanged, ...) do
+ * not exist in the shim; a DeviceInfo change still sets
  * EVENT_DEVICE_INFO_CHANGED in onEvents.
  * Threading: there is no Looper on the desktop. Like the desktop ExoPlayer shim, calls are not
  * thread-checked (verifyApplicationThread is a no-op) and listeners are notified synchronously on
@@ -1722,6 +1721,12 @@ public abstract class SimpleBasePlayer extends BasePlayer {
   }
 
   @Override
+  public final Tracks getCurrentTracks() {
+    verifyApplicationThreadAndInitState();
+    return state.currentTracks;
+  }
+
+  @Override
   public final Timeline getCurrentTimeline() {
     verifyApplicationThreadAndInitState();
     return state.timeline;
@@ -2195,6 +2200,10 @@ public abstract class SimpleBasePlayer extends BasePlayer {
             Player.EVENT_PLAYER_ERROR,
             listener -> listener.onPlayerError(checkNotNull(newState.playerError)));
       }
+    }
+    if (!previousState.currentTracks.equals(newState.currentTracks)) {
+      listeners.queueEvent(
+          Player.EVENT_TRACKS_CHANGED, listener -> listener.onTracksChanged(newState.currentTracks));
     }
     if (!previousState.currentMetadata.equals(newState.currentMetadata)) {
       listeners.queueEvent(

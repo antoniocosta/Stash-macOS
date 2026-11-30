@@ -35,6 +35,11 @@ abstract class ListenableWorker(
     internal var stopped = false
     val isStopped: Boolean get() = stopped
 
+    /** Why the work was stopped (WorkInfo.STOP_REASON_*); only cancellation stops work on the desktop. */
+    @Volatile
+    internal var stopReasonValue = WorkInfo.STOP_REASON_NOT_STOPPED
+    val stopReason: Int get() = stopReasonValue
+
     /** Called by the runtime when the work is cancelled/stopped. */
     open fun onStopped() {}
 

@@ -24,10 +24,16 @@ object Settings {
 
         @JvmStatic
         fun getInt(cr: ContentResolver?, name: String, def: Int): Int = def
+
+        @JvmStatic
+        fun getUriFor(name: String): android.net.Uri = android.net.Uri.parse("content://settings/global/$name")
     }
 
     object Secure {
         @JvmStatic
         fun getString(cr: ContentResolver?, name: String): String? = null
+
+        @JvmStatic
+        fun getUriFor(name: String): android.net.Uri = android.net.Uri.parse("content://settings/secure/$name")
     }
 }

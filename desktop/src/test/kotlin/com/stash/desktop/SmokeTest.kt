@@ -41,10 +41,14 @@ import com.stash.core.data.sync.workers.TrackDownloadWorker
 import com.stash.core.data.sync.workers.TrackInfoEnrichmentWorker
 import com.stash.core.media.equalizer.StashRenderersFactory
 import com.stash.core.media.equalizer.dsp.FloatDspChain
+import com.stash.core.media.equalizer.dsp.PitchStageFactory
+import com.stash.core.media.equalizer.dsp.SignalsmithPitchStage
 import com.stash.core.media.output.StashAudioOutputProvider
 import com.stash.core.media.service.StashPlaybackService
 import com.stash.data.download.backfill.MetadataBackfillWorker
-import com.stash.data.download.backfill.YtLibraryBackfillWorker
+import com.stash.core.data.social.LikeMirrorWorker
+import com.stash.core.data.sync.workers.DuplicateCleanupWorker
+import com.stash.data.download.clips.ExistingClipCheckWorker
 import com.stash.data.download.lossless.LosslessRetryWorker
 import com.stash.data.download.ytdlp.YtDlpUpdateWorker
 import com.stash.data.lyrics.worker.LyricsFetchWorker
@@ -88,7 +92,25 @@ class SmokeTest {
     }
 
     @Test
-    fun `all 72 HiltViewModels instantiate via Dagger subcomponent`() {
+    fun `the Tuning engine (upstream's Signalsmith JNI library, built for macOS) shifts pitch`() {
+        assertTrue(SignalsmithPitchStage.isAvailable, "libstash_tuning.dylib loads and answers its version")
+        val stage = checkNotNull(SignalsmithPitchStage.create(44_100, 2)) { "a 44.1 kHz stereo stage" }
+        try {
+            stage.setFactor(432f / 440f)
+            // A 440 Hz sine, long enough to pass the stage's latency.
+            val frames = 44_100
+            val samples = FloatArray(frames * 2) { i -> (0.5 * kotlin.math.sin(2 * Math.PI * 440.0 * (i / 2) / 44_100.0)).toFloat() }
+            val input = samples.copyOf()
+            stage.process(samples, frames)
+            assertTrue(samples.any { it != 0f }, "the stage produces sound")
+            assertTrue(!samples.contentEquals(input), "the stage changes the signal")
+        } finally {
+            stage.release()
+        }
+    }
+
+    @Test
+    fun `all 90 HiltViewModels instantiate via Dagger subcomponent`() {
         val runtime = StashDesktopRuntime.bootstrap(runOnCreate = false)
         val savedStateHandle = SavedStateHandle(
             mapOf(
@@ -100,12 +122,14 @@ class SmokeTest {
                 "genre" to "All",
                 "shareId" to "test_share_id",
                 "postId" to "test_post_id",
+                "params" to "ggMPOg1uX1JOQWhxS3FYQXRh",
+                "title" to "Chill",
                 "link" to "stash://track?t=Test&a=Artist",
             )
         )
         val probeComponent = runtime.component.viewModelComponentFactory().create(savedStateHandle)
         val vmClasses = probeComponent.viewModels.keys
-        assertEquals(72, vmClasses.size, "Expected all 72 @HiltViewModel bindings in map")
+        assertEquals(90, vmClasses.size, "Expected all 90 @HiltViewModel bindings in map")
 
         for (vmClass in vmClasses) {
             val instance = StashDesktopRuntime.runOnMainThread {
@@ -117,7 +141,7 @@ class SmokeTest {
     }
 
     @Test
-    fun `all 34 HiltWorkers instantiate via HiltWorkerFactory`() {
+    fun `all 36 HiltWorkers instantiate via HiltWorkerFactory`() {
         val runtime = StashDesktopRuntime.bootstrap(runOnCreate = false)
         val app = runtime.application
 
@@ -145,7 +169,6 @@ class SmokeTest {
             TrackDownloadWorker::class.java,
             TrackInfoEnrichmentWorker::class.java,
             YtDlpUpdateWorker::class.java,
-            YtLibraryBackfillWorker::class.java,
             ArtistGenreWorker::class.java,
             CanonicalRecomputeWorker::class.java,
             CloudScanWorker::class.java,
@@ -156,9 +179,12 @@ class SmokeTest {
             RecordLastfmWorker::class.java,
             RecordLengthsWorker::class.java,
             RecordTasteWorker::class.java,
+            DuplicateCleanupWorker::class.java,
+            ExistingClipCheckWorker::class.java,
+            LikeMirrorWorker::class.java,
         )
 
-        assertEquals(34, workerClasses.size)
+        assertEquals(36, workerClasses.size)
         for (workerClass in workerClasses) {
             val params = WorkerParameters(
                 id = UUID.randomUUID(),
@@ -187,7 +213,8 @@ class SmokeTest {
         service.eqController.setBassBoostDb(4.0f)
 
         val renderersFactory = StashRenderersFactory(
-            app, service.eqController, service.loudnessController, service.hiResOutputController, true,
+            app, service.eqController, service.loudnessController, service.hiResOutputController, service.tuningController,
+            mainPlayback = true,
         )
         val sink = renderersFactory.buildAudioSink(app, false, false) as DefaultAudioSink
         assertTrue(sink.enableFloatOutput, "StashRenderersFactory asks for float output (the DSP runs in float)")
@@ -222,7 +249,12 @@ class SmokeTest {
             override fun release() {}
         }
         val provider = StashAudioOutputProvider(delegate, service.hiResOutputController, renderersFactory.outputSession) {
-            FloatDspChain({ service.eqController.state.value }) { service.loudnessController.state.value }
+            FloatDspChain(
+                eqState = { service.eqController.state.value },
+                loudnessState = { service.loudnessController.state.value },
+                tuningHz = service.tuningController::outputHz,
+                pitchStages = PitchStageFactory(service.tuningController::newStage),
+            )
         }
         val output = provider.getAudioOutput(
             AudioOutputProvider.OutputConfig.Builder()
@@ -421,7 +453,7 @@ class SmokeTest {
 
                 // 2. Search tab
                 clickByText("Search")
-                assertTrue("Search YouTube Music" in collectTexts(), "Expected Search screen content, got: ${collectTexts()}")
+                assertTrue("Songs, artists, albums…" in collectTexts(), "Expected Search screen content, got: ${collectTexts()}")
 
                 // 3. Sync tab
                 clickByText("Sync")

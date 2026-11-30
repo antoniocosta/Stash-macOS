@@ -136,7 +136,7 @@ public class ForwardingSimpleBasePlayer extends SimpleBasePlayer {
     state.setPlaybackSuppressionReason(player.getPlaybackSuppressionReason());
     state.setPlayerError(normalizedPlayerError);
     if (player.isCommandAvailable(Player.COMMAND_GET_TIMELINE)) {
-      Tracks tracks = Tracks.EMPTY; // Player.getCurrentTracks is omitted from the shim.
+      Tracks tracks = player.isCommandAvailable(Player.COMMAND_GET_TRACKS) ? player.getCurrentTracks() : Tracks.EMPTY;
       MediaMetadata mediaMetadata =
           player.isCommandAvailable(Player.COMMAND_GET_METADATA) ? player.getMediaMetadata() : null;
       Timeline timeline = normalizedTimeline;

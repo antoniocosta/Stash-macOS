@@ -17,10 +17,10 @@
  * Every constant, nested type (Events, PositionInfo, Commands, Listener) and interface method
  * kept is media3's exact signature. Omitted, because they need video / text / track /
  * device-volume / Looper types that do not exist on the desktop (or are deprecated aliases):
- *   getApplicationLooper, getCurrentTracks, get/setTrackSelectionParameters, getCurrentManifest,
+ *   getApplicationLooper, get/setTrackSelectionParameters, getCurrentManifest,
  *   the deprecated *Window* accessors, video-surface methods, getVideoSize, getSurfaceSize,
  *   getCurrentCues, getDeviceInfo and the device-volume family; Listener callbacks
- *   onTracksChanged, onTrackSelectionParametersChanged, onDeviceInfoChanged, onVideoSizeChanged,
+ *   onTrackSelectionParametersChanged, onDeviceInfoChanged, onVideoSizeChanged,
  *   onCues and onMetadata; and the IPC (android.os.Bundle) serialization of PositionInfo and
  *   Commands.
  */
@@ -341,6 +341,7 @@ public interface Player {
     default void onTimelineChanged(Timeline timeline, @TimelineChangeReason int reason) {}
     default void onMediaItemTransition(
         @Nullable MediaItem mediaItem, @MediaItemTransitionReason int reason) {}
+    default void onTracksChanged(Tracks tracks) {}
     default void onMediaMetadataChanged(MediaMetadata mediaMetadata) {}
     default void onPlaylistMetadataChanged(MediaMetadata mediaMetadata) {}
     default void onIsLoadingChanged(boolean isLoading) {}
@@ -692,6 +693,8 @@ public interface Player {
   MediaMetadata getPlaylistMetadata();
   void setPlaylistMetadata(MediaMetadata mediaMetadata);
   Timeline getCurrentTimeline();
+
+  Tracks getCurrentTracks();
   int getCurrentPeriodIndex();
   int getCurrentMediaItemIndex();
   int getNextMediaItemIndex();

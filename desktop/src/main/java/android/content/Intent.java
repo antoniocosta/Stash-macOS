@@ -140,6 +140,7 @@ public class Intent implements Parcelable, Cloneable {
   }
 
   public static final String ACTION_MAIN = "android.intent.action.MAIN";
+  public static final String ACTION_MEDIA_BUTTON = "android.intent.action.MEDIA_BUTTON";
   public static final String ACTION_VIEW = "android.intent.action.VIEW";
   public static final String ACTION_SEND = "android.intent.action.SEND";
   public static final String ACTION_SEND_MULTIPLE = "android.intent.action.SEND_MULTIPLE";
@@ -157,6 +158,7 @@ public class Intent implements Parcelable, Cloneable {
   public static final String CATEGORY_OPENABLE = "android.intent.category.OPENABLE";
 
   public static final String EXTRA_TEXT = "android.intent.extra.TEXT";
+  public static final String EXTRA_KEY_EVENT = "android.intent.extra.KEY_EVENT";
   public static final String EXTRA_SUBJECT = "android.intent.extra.SUBJECT";
   public static final String EXTRA_STREAM = "android.intent.extra.STREAM";
   public static final String EXTRA_INTENT = "android.intent.extra.INTENT";
