@@ -18,30 +18,31 @@ If you like this or find it useful, support the project by buying me a coffee.
 
 This repository is a native **macOS (Apple Silicon)** desktop port of **[Stash](https://github.com/rawnaldclark/Stash)**, created and maintained by **[Rawnald Clark (`@rawnaldclark`)](https://github.com/rawnaldclark)** and **[`@ParaliyzedEvo`](https://github.com/ParaliyzedEvo)**.
 
-It is built as a **pure, zero-touch port**: all 23 upstream Android modules (`core/*`, `data/*`, `feature/*`, `app`) compile directly from their original source directories without modifying a single upstream code file. Every macOS platform shim, audio DSP pipeline bridge, and `.app` / `.dmg` packaging script lives strictly inside [`desktop/`](desktop/). See [`desktop/PORTING.md`](desktop/PORTING.md) for the technical architecture.
+It is built as a **pure, zero-touch port**: all 24 upstream Android modules (`core/*`, `data/*`, `feature/*`, `app`) compile directly from their original source directories without modifying a single upstream code file. Every macOS platform shim, audio DSP pipeline bridge, and `.app` / `.dmg` packaging script lives strictly inside [`desktop/`](desktop/). See [`desktop/PORTING.md`](desktop/PORTING.md) for the technical architecture.
 
 ---
 
-## Download or stream
+## Offline or Online
 
 Stash has two ways to hold your library, and you can mix them.
 
-**Download** — turn it on in the Sync tab and a sync saves each song to your Mac, so it plays with no connection. Download mode plays your downloads and hides anything that isn't downloaded. It costs storage but no recurring data. Any single playlist also has its own Download button.
+**Offline**: Turn it on in the Sync tab and a sync saves each song to your Mac, so it plays with no connection. Offline mode plays your downloads and hides anything that isn't downloaded. It costs storage but no recurring data. Any single playlist also has its own Download button, and a song you download yourself stays until you remove it. Downloads carry on after a sync, and you can pause and resume them from the Sync tab's **Downloads** row.
 
-**Stream** — leave Download off and your library is a streamable index: almost no storage, but you need a connection to play.
+**Online**: Leave it off and your library is a streamable index. It takes almost no storage, but you need a connection to play.
 
-Either way you pick the quality: **Lossless**, **AAC 320** or **Opus**. Whether a song lands as FLAC depends on the lossless source you've connected — see [Lossless](#lossless).
+Either way you pick the quality: **Lossless**, **AAC 320** or **Opus**. Whether a song lands as FLAC depends on the lossless source you've connected. See [Lossless](#lossless).
 
 ---
 
 ## Lossless
 
-**This macOS build ships no shared accounts and no relay.** Upstream's official Android release can get FLAC links through the project's own relay; a build from source, which is what this port is, has no relay config, so FLAC comes from a source *you* own:
+**This macOS build ships no shared accounts and no relay.** Upstream's official Android release gets FLAC through a Tidal relay the project runs. A build from source, which is what this port is, has no relay config, so FLAC comes from a source *you* own:
 
-- **Your own Qobuz account** — connect it in Settings › Audio & Quality. Connecting sends your Qobuz email and password to Qobuz once to get a token; Stash keeps the token, not the password. It then streams and downloads from your own subscription.
-- **Your own relay endpoint** — if you run one, paste its URL into the custom-endpoint field and Stash routes through it.
+- **Your own Qobuz account**: Connect it in Settings › Audio & Quality › Lossless sources. Connecting sends your Qobuz email and password to Qobuz once to get a token. Stash keeps the token, not the password, and streams and downloads from your own subscription.
+- **Your own Tidal server**: If you run a BitChord server for Tidal, put it in **Custom Tidal server** under Advanced on the same screen.
+- **Add-ons**: Settings › Add-ons lists every source in the order Stash asks, and takes add-ons by their link. An add-on's stream is checked before it plays: one that isn't the song it claims to be (a lossy file sold as lossless, a video, a 30-second clip) is refused and the next source is asked.
 
-Connect neither and Stash still works: songs play and download as AAC 320 or Opus instead, and Now Playing tells you where each one came from.
+Connect none of them and Stash still works: Songs play and download as AAC 320 or Opus instead, and Now Playing tells you where each one came from.
 
 ---
 
@@ -54,17 +55,21 @@ Connect neither and Stash still works: songs play and download as AAC 320 or Opu
 - **Refresh or Accumulate** — when a song leaves a playlist on the service, remove it here too, or keep it
 - **Wrong-match flag** — if Stash picked the wrong version, flag it from Now Playing and it searches again
 - **Likes and history mirroring** — optional: what you like and play in Stash lands in your Spotify and YouTube Music accounts
+- **More than one Spotify account**: Sync the playlists of up to three more accounts (Settings › Accounts › Spotify)
+- **Saved albums** in Library › Albums, **playlist file import** (M3U, XSPF, CSV or TXT), and **Possible duplicates** in Library Health to merge repeat copies of a song
 
 ### Sound
 
 - **Real FLAC files, up to Hi-Res** (with a lossless source, see above). Downloads keep their full resolution; playback on the Mac currently outputs 44.1 kHz stereo
 - **5-band EQ** with presets, preamp, bass boost and a soft limiter, running in real time on 32-bit float audio
+- **Tuning**: Retune everything to any concert pitch from 392 to 494 Hz (A = 432 Hz is one tap) at the same speed, with upstream's own pitch engine built for the Mac
 - **Crossfade** and a **loudness normalizer**
-- **Synced lyrics** that light up word by word, pulled automatically from Apple Music (via paxsenix), LRCLIB, KuGou and YouTube Music
+- **Synced lyrics** that light up word by word, pulled automatically from Apple Music (via paxsenix), Spicy Lyrics, LRCLIB, KuGou, YouTube Music, lrc.red and Binimum
 
 ### Finding new stuff
 
-- **Daily Discover, Stash Mixes and radios**
+- **Daily Discover, Stash Mixes and radios**, with autoplay radio when a song or album ends
+- **Moods & genres** tiles in Search, and **Because you like** and **New from your artists** on Home
 - **Last.fm recommendations** — a rotating "Recommended by Last.fm" playlist under Sync › Sources
 - **Shared mixes and song links** — share a song or a mix as a link for friends to open in Stash (opening one on the Mac isn't wired up yet, see below)
 - **Community** — public playlists and songs other people post, with votes. Off until you turn it on in Home layout
@@ -74,7 +79,7 @@ Connect neither and Stash still works: songs play and download as AAC 320 or Opu
 - **Listen Together** — in sync with friends
 - **Last.fm and ListenBrainz scrobbling** — optional, off by default
 - **Discord Rich Presence** — what you're playing, art and all, as your Discord status. Optional, and disconnecting clears it immediately
-- **Link Stash on the web** — pick up on another device where you left off, end-to-end encrypted (Settings › Library & Storage)
+- **Your Stash** (Settings › Library & Storage): Link a browser to pick up where you left off, end-to-end encrypted, and use **Play on** in Now Playing to play your queue there with the Mac as the remote
 
 Dark, light and pure black themes, a Display size setting, and 14 languages (English, Arabic, Chinese, Filipino, French, German, Hindi, Korean, Marathi, Persian, Polish, Portuguese, Russian, Spanish). Everything optional is off until you turn it on.
 
@@ -82,6 +87,10 @@ Dark, light and pure black themes, a Display size setting, and 14 languages (Eng
 
 These upstream features depend on Android, Google Play services or Android app links. They're in the app, but on a Mac they take the path Stash already takes on a phone without that capability:
 
+- **The home screen widget**: macOS has no Android launcher to place it on
+- **Following Battery Saver**: Stash doesn't see macOS Low Power Mode, so its animations always run
+- **Resuming when headphones reconnect**: The setting is there, but the Mac app isn't told when headphones come and go
+- **Adding an add-on by scanning its code or sharing its link from another app**: Paste the link instead
 - **Casting** to Chromecast / Nest speakers — no speakers are found
 - **Your music in Dropbox, OneDrive or Google Drive** — Google Drive needs Google Play services, and the Dropbox / OneDrive sign-in returns to the app through a link the macOS app doesn't handle yet (a plain build hides all three)
 - **Opening Stash links** — a shared-mix or song link opens in your browser rather than in Stash, so following a friend's mix needs the phone app for now; sharing your own works
@@ -101,19 +110,20 @@ These upstream features depend on Android, Google Play services or Android app l
 
 ## What Stash talks to
 
-Everything a source build of Stash for macOS can reach, and what for. It's upstream's [PRIVACY.md](PRIVACY.md#what-stash-talks-to) list minus what this build doesn't have: the project's lossless relay and its config, the Last.fm proxy, cloud storage (Dropbox, OneDrive, Google Drive) and Cast. PRIVACY.md has the full detail on what each host is sent and keeps.
+Everything a source build of Stash for macOS can reach, and what for. It's upstream's [PRIVACY.md](PRIVACY.md#what-stash-talks-to) list minus what this build doesn't have: the project's Tidal relay and its config, the Last.fm proxy, cloud storage (Dropbox, OneDrive, Google Drive) and Cast. PRIVACY.md has the full detail on what each host is sent and keeps.
 
 - **Spotify** (`accounts.`, `open.`, `api-partner.`, `api.spotify.com`, `www.spotify.com`, `clienttoken.spotify.com`) — sign-in and library sync; optionally, mirroring your likes and saving songs you play often to Liked Songs
 - **YouTube + YouTube Music** (`music.youtube.com`, `www.youtube.com`, `m.youtube.com` for the sign-in window, and Google's OAuth endpoints if you use the Google sign-in) — library sync, search, artist and album pages, artist photos, and the audio itself via InnerTube / `yt-dlp`; optionally, mirroring likes and play history
 - **`*.googlevideo.com`** — YouTube's audio CDN; the URL comes back in the player response
-- **Google OAuth** (`oauth2.googleapis.com`) — only if you use the YouTube device-code sign-in
 - **The sign-in windows** — the Spotify, YouTube and Discord sign-in pages load what they need from those services' own hosts (and Google reCAPTCHA); Stash itself doesn't call them
 - **GitHub** (`api.github.com`, `github.com`, `release-assets.githubusercontent.com`) — the update check, and `yt-dlp` updating its own `yt-dlp_macos` nightly binary every 24 hours
 - **SoundCloud** (`api-v2.soundcloud.com`, `api-auth.soundcloud.com`, and its `*.sndcdn.com` audio CDN) — a streaming source, and your SoundCloud library if you connect it
 - **Qobuz — catalog** (`www.qobuz.com`, and `open.qobuz.com` to refresh its public web-player key) — the New Releases, Top Albums and Qobuz Playlists rows on Home (**on by default**; turn off "Qobuz discovery on Home" in Settings › Library & Storage), and albums YouTube is missing on artist pages
-- **Qobuz — lossless** (`www.qobuz.com`, and its audio CDN, today `streaming-qobuz-std.akamaized.net`) — while Lossless is on (the default), each song about to play or download is looked up in Qobuz's catalog first, account or not, so Qobuz learns what you play; turn Lossless off in Settings › Audio & Quality to stop that. FLAC itself comes only through your own account or relay endpoint
+- **Qobuz, lossless** (`www.qobuz.com`, and its audio CDN, today `streaming-qobuz-std.akamaized.net`): Only with your own Qobuz account connected. While Lossless is on (the default), each song about to play or download is looked up there first, so Qobuz learns what you play. Without an account Qobuz isn't asked for lossless at all
+- **Your own Tidal server** and **add-ons**: Only the ones you add. Stash shows the address an add-on runs on before you add it, and that server sees the songs you play and save, and your internet address
 - **JioSaavn** (`www.jiosaavn.com`, `aac.saavncdn.com`) — the AAC 320 fallback when nothing lossless matched
-- **Lyrics** (`itunes.apple.com` + `lyrics.paxsenix.org`, `lrclib.net`, `mobileservice.kugou.com` + `lyrics.kugou.com`, and `music.youtube.com` as a last resort) — word-synced and line-synced lyrics
+- **Lyrics** (`itunes.apple.com` + `lyrics.paxsenix.org`, Spicy Lyrics through `proxy.paraliyzed.net`, `lrclib.net`, `mobileservice.kugou.com` + `lyrics.kugou.com`, `music.youtube.com`, `lrc.red` and `lyrics-storage.binimum.org`): Word-synced and line-synced lyrics
+- **Cloudflare DNS-over-HTTPS** (`cloudflare-dns.com`, at `1.1.1.1` and `1.0.0.1`): Looks up the addresses of the Apple Music, Spicy Lyrics, lrc.red and Binimum lyrics hosts
 - **Last.fm** (`ws.audioscrobbler.com`, `www.last.fm` for sign-in) — scrobbling and loved tracks if you connect it; artist bios, tags and the lookups behind Stash Mixes and radios when the build has Last.fm keys in `local.properties`
 - **ListenBrainz** (`api.listenbrainz.org`) — optional scrobbling, only if you connect it
 - **Discord** (`discord.com`, `cdn.discordapp.com`) — optional Rich Presence, only if you connect your account
@@ -227,9 +237,9 @@ Stash doesn't use Spotify's or YouTube's official APIs, because the official API
 
 ### After setup
 
-Open the **Sync** tab, pick the playlists and mixes you want, and click **Sync Now**. Choose what happens when a song leaves a playlist on the service — **Refresh** removes it here too, **Accumulate** keeps it — and turn **Download** on if you want songs saved to your Mac.
+Open the **Sync** tab, pick the playlists and mixes you want, and click **Sync Now**. Choose what happens when a song leaves a playlist on the service — **Refresh** removes it here too, **Accumulate** keeps it — and switch to **Offline** if you want songs saved to your Mac.
 
-The first sync is the slow one (a big library with Download on can take an hour). After that it only grabs what's new. Turn on **Auto-sync** and forget about it.
+The first sync is the slow one (a big library in Offline mode can take an hour). After that it only grabs what's new. Turn on **Auto-sync** and forget about it.
 
 ---
 
@@ -287,6 +297,8 @@ Takedown or abuse reports about the app itself go to the upstream project (see i
 - **[Room](https://developer.android.com/training/data-storage/room) & [Bundled SQLite](https://developer.android.com/kotlin/multiplatform/sqlite)** — local SQLite persistence
 - **[Dagger](https://dagger.dev/)** — compile-time dependency injection
 - **[Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics)** & **[paxsenix's lyrics API](https://lyrics.paxsenix.org/)** — word-synced lyrics reference & lookup
+- **[Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch)**: The pitch engine behind Tuning
+- **[ICU4J](https://github.com/unicode-org/icu)**: The Unicode library Android's `android.icu` comes from
 - **[Bungee Shade](https://fonts.google.com/specimen/Bungee+Shade)** — the wordmark font, by David Jonathan Ross (SIL OFL)
 - **Discord logo** from Simple Icons (CC0)
 
